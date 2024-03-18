@@ -1,40 +1,91 @@
 import torch
 from collections.abc import Callable
 from collections.abc import Iterable
-import abc
 
-class TopologicalSpace:
-    '''Abstract class used for implementing topological spaces using the neighbourhood definition'''
-    def __init__(self, points: Iterable, neighbourhood: Callable):
-        self.points = points
-        self.bound = None
-        self.neighbourhood = lambda x: neighbourhood(x, self.points, self.bound)
+class Set:
+    '''
+        Set implementation
+        __________________
+        - Permutation invariant
+    '''
+    def __init__(self, data: Iterable):
+        self.points = data
 
-class Domain(TopologicalSpace):
-    '''Abstract class used for implementing domains on topological spaces'''
-    def __init__(self, points: Iterable, neighbourhood: Callable, bound):
-        super().__init__(points, neighbourhood)
-        self.bound = bound
-
-class Group(Domain):
-    '''Domain with added structure of a group'''
-    def __init__(self, points: Iterable, neighbourhood: Callable, bound):
-        super().__init__(points, neighbourhood, bound)
-
-    @abc.abstractmethod
     def invariant(self):
-        ...
+        indices = torch.randperm(self.__len__())
+        return [self.points[i] for i in indices]
 
     def apply_invariant(self):
-        self.points = self.invariant(self.points)
+        self.points = self.invariant()
+
+    def get(self, i):
+        return self.points[i]
+    
+    def __len__(self) -> int:
+        return len(self.points)
+    
+class Group:
+    '''
+        Group implementation
+        ____________________
+        - Custom invariant
+        - Binary operation does NOT necessarily follow group constraints: identity, association and inverse
+        '''
+    def __init__(self, data: Iterable, binary_op: Callable, invariant: Callable):
+        self.points = data
+        self.binary_op = binary_op
+        self.invariant_func = lambda x: invariant(x)
+
+    def op(self, a, b):
+        return self.binary_op(a, b)
+
+    def invariant(self):
+        return self.invariant_func(self.points)    
+
+    def apply_invariant(self):
+        self.points = self.invariant()
+
+    def get(self, i):
+        return self.points[i]
+    
+    def __len__(self) -> int:
+        return len(self.points)
+
+class TopologicalSpace(Set):
+    '''
+        Topological Space implementation
+        ________________________________
+        - Neighbourhood axioms are NOT enforced
+        - Can be used as a domain if 'bound' tuple interpreted as open-set is provided
+    '''
+    def __init__(self, data: Iterable, neighbourhood: Callable, bound: tuple=None):        
+        self.points = data
+        self.bound = bound
+        self.neighbourhood = lambda x: neighbourhood(x, self.points, self.in_domain)
+        self.invariant = None
+
+    def in_domain(self, point_index) -> bool:
+        return point_index > self.bound[0] and point_index < self.bound[1]
+
+class Field:
+    ...
+
+class Manifold:
+    ...
+
+class TensorField:
+    ...
+
+class TangentSpace:
+    ...
 
 class Signal:
-    '''Class used for denoting signals on a domain'''
-    def __init__(self, domain: Domain, signals: Iterable):
+    '''Denotes signals over domain'''   
+    def __init__(self, domain: TopologicalSpace, signals: Iterable):
         self.domain = domain
         self.signals = signals
 
-class VectorSpace:
+class VectorSpace(Set):
     '''Class used for implementing vector spaces'''
     def __init__(self, shape, inner_product):
         self.shape = shape
@@ -49,31 +100,8 @@ class VectorSpace:
     def norm(self, vector):
         return torch.sqrt(self.inner(vector, vector))
 
-class Set(Group):
-    '''Set implementation with permutation invariant'''
-    def __init__(self, data: Iterable):
-        self.size = len(data)
-
-        def unit_neighbourhood(i, points, bound):
-            if i < bound:
-                return points[i]
-            else:
-                return None
-    
-        super().__init__(data, unit_neighbourhood, self.size)
-
-    def invariant(self):
-        indices = torch.randperm(self.size)
-            
-        return self.points[indices]
-
-    def get(self, i):
-        return self.neighbourhood(i)
-    
-    def __len__(self) -> int:
-        return self.size
-
 class Graph(Set):
+    '''Adds the matrix of node connectivity to the set information'''
     def __init__(self, vertices, edges, directed=False):
         super().__init__(vertices)
         self.edges = torch.sparse_coo_tensor(edges.T, [1 for _ in range(len(edges))], (len(vertices), len(vertices))).to_dense()
