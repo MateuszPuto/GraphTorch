@@ -343,10 +343,44 @@ class TangentSpace:
     ...
 
 class Signal:
-    '''Denotes signals over domain'''   
-    def __init__(self, domain: TopologicalSpace, signals: Iterable):
+    """
+    Represents sampled data defined over a domain.
+
+    The first dimension of `signals` corresponds to the points
+    in the domain. Additional dimensions represent features,
+    channels, or other values associated with each point.
+    """
+
+    def __init__(self, domain: TopologicalSpace, signals):
         self.domain = domain
+
+        if isinstance(signals, torch.Tensor):
+            if signals.ndim == 0:
+                raise ValueError("Signals must have at least one dimension.")
+        else:
+            try:
+                signals = list(signals)
+            except TypeError:
+                raise TypeError("Signals must be an iterable.")
+
+        if len(signals) != len(domain):
+            raise ValueError(
+                "The number of signal values must match the number of domain points."
+            )
+
         self.signals = signals
+
+    def __len__(self):
+        """Return the number of signal values."""
+        return len(self.signals)
+
+    def __getitem__(self, index):
+        """Return the signal value at a given domain index."""
+        return self.signals[index]
+
+    def __iter__(self):
+        """Iterate over signal values."""
+        return iter(self.signals)
 
 class VectorSpace(Set):
     def __init__(self, points, shape, inner_product=None):
