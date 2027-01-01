@@ -228,7 +228,110 @@ class TopologicalSpace(Set):
         )
 
 class Field:
-    ...
+    """
+    Represents a mapping from a domain to a codomain.
+
+    Supports pointwise arithmetic between fields and scalar values.
+    """
+
+    def __init__(self, domain, function, codomain=None):
+        self.domain = domain
+        self.function = function
+        self.codomain = codomain
+
+    def __call__(self, point):
+        """Evaluate the field at a point."""
+        if not self.domain_contains(point):
+            raise ValueError("Point does not belong to the field domain.")
+
+        return self.function(point)
+
+    def domain_contains(self, point):
+        """Check whether a point belongs to the domain."""
+        for p in self.domain:
+            if isinstance(point, torch.Tensor) and isinstance(p, torch.Tensor):
+                if torch.equal(point, p):
+                    return True
+            else:
+                result = point == p
+                if isinstance(result, torch.Tensor):
+                    result = result.all().item()
+                if result:
+                    return True
+
+        return False
+
+    def _same_domain(self, other):
+        """Check whether two fields have compatible domains."""
+        if len(self.domain) != len(other.domain):
+            return False
+
+        return all(
+            other.domain_contains(point)
+            for point in self.domain
+        )
+
+    def _binary_operation(self, other, operation):
+        """Apply a binary operation pointwise."""
+        if isinstance(other, Field):
+            if not self._same_domain(other):
+                raise ValueError("Fields must have compatible domains.")
+
+            return Field(
+                domain=self.domain,
+                function=lambda x: operation(self(x), other(x)),
+                codomain=self.codomain
+                if self.codomain == other.codomain else None
+            )
+
+        return Field(
+            domain=self.domain,
+            function=lambda x: operation(self(x), other),
+            codomain=None
+        )
+
+    def __add__(self, other):
+        return self._binary_operation(other, lambda a, b: a + b)
+
+    def __radd__(self, other):
+        return self + other
+
+    def __sub__(self, other):
+        return self._binary_operation(other, lambda a, b: a - b)
+
+    def __rsub__(self, other):
+        return self._binary_operation(
+            other, lambda a, b: b - a
+        )
+
+    def __mul__(self, other):
+        return self._binary_operation(other, lambda a, b: a * b)
+
+    def __rmul__(self, other):
+        return self * other
+
+    def __truediv__(self, other):
+        return self._binary_operation(other, lambda a, b: a / b)
+
+    def __rtruediv__(self, other):
+        return self._binary_operation(
+            other, lambda a, b: b / a
+        )
+
+    def __neg__(self):
+        return Field(
+            domain=self.domain,
+            function=lambda x: -self(x),
+            codomain=self.codomain
+        )
+
+    def map(self, function, codomain=None):
+        """Apply a transformation to the field's output values."""
+        return Field(
+            domain=self.domain,
+            function=lambda x: function(self(x)),
+            codomain=codomain
+        )
 
 class Manifold:
     ...
