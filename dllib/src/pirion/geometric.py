@@ -55,7 +55,19 @@ class Set:
             return Set(function(self.points))
 
         return Set([function(point) for point in self.points])
-    
+        
+    @staticmethod
+    def _equal(a, b):
+        if isinstance(a, torch.Tensor) and isinstance(b, torch.Tensor):
+            return torch.equal(a, b)
+
+        result = a == b
+
+        if isinstance(result, torch.Tensor):
+            return result.all().item()
+
+        return bool(result)
+        
 class Group(Set):
     """
     Represents a finite mathematical group.
@@ -81,19 +93,6 @@ class Group(Set):
         self.binary_op = binary_op
         self.identity = identity
         self.inverse_op = inverse
-
-    @staticmethod
-    def _equal(a, b):
-        """Compare two group elements."""
-        if isinstance(a, torch.Tensor) and isinstance(b, torch.Tensor):
-            return torch.equal(a, b)
-
-        result = a == b
-
-        if isinstance(result, torch.Tensor):
-            return result.all().item()
-
-        return bool(result)
 
     def contains(self, element):
         """Check whether an element belongs to the group."""
@@ -333,8 +332,21 @@ class Field:
             codomain=codomain
         )
 
-class Manifold:
-    ...
+class Manifold(TopologicalSpace):
+    """
+    Represents an abstract geometric manifold.
+
+    A manifold extends a topological space with a notion
+    of local dimensionality.
+    """
+
+    def __init__(self, points, neighborhood, dimension):
+        super().__init__(points, neighborhood)
+
+        if not isinstance(dimension, int) or dimension < 1:
+            raise ValueError("Dimension must be a positive integer.")
+
+        self.dimension = dimension
 
 class TensorField:
     ...
