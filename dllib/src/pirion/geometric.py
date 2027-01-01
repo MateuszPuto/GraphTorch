@@ -21,6 +21,10 @@ class Set:
     def get(self, index):
         """Return the element at the given index."""
         return self.points[index]
+         
+    def __getitem__(self, index):
+        """Return an element by index."""
+        return self.points[index]
 
     def __len__(self):
         """Return the number of elements."""
@@ -351,9 +355,6 @@ class Manifold(TopologicalSpace):
 class TensorField:
     ...
 
-class TangentSpace:
-    ...
-
 class Signal:
     """
     Represents sampled data defined over a domain.
@@ -412,8 +413,45 @@ class VectorSpace(Set):
     def norm(self, vector):
         return torch.sqrt(self.inner(vector, vector))
 
-import torch
+class TangentSpace(VectorSpace):
+    """
+    Represents the tangent space at a point on a manifold.
 
+    A tangent space is a vector space whose elements represent
+    possible directions of movement through the manifold.
+    """
+
+    def __init__(
+        self,
+        manifold: Manifold,
+        point,
+        shape,
+        inner_product=None,
+        points=None,
+    ):
+        if not manifold.contains(point):
+            raise ValueError("Point must belong to the manifold.")
+
+        if points is None:
+            points = []
+
+        super().__init__(
+            points=points,
+            shape=shape,
+            inner_product=inner_product,
+        )
+
+        self.manifold = manifold
+        self.point = point
+
+    def add(self, vector):
+        if not isinstance(vector, torch.Tensor):
+            raise TypeError("Tangent vectors must be tensors.")
+
+        if tuple(vector.shape) != tuple(self.shape):
+            raise ValueError("Vector shape does not match tangent space.")
+
+        self.points.append(vector)
 
 class Graph(Set):
     """
