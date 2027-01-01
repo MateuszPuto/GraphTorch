@@ -118,17 +118,20 @@ class Signal:
         self.signals = signals
 
 class VectorSpace(Set):
-    '''Class used for implementing vector spaces'''
-    def __init__(self, shape, inner_product):
+    def __init__(self, points, shape, inner_product=None):
+        super().__init__(points)
         self.shape = shape
         self.inner_product = inner_product
 
-    def new_vec(self, torch_func):
-        return torch_func(*self.shape)
-    
-    def inner(self, vector, vector2):
-        return self.inner_product(vector, vector2).sum()
-    
+    def new_vec(self, torch_func=torch.randn, **kwargs):
+        return torch_func(*self.shape, **kwargs)
+
+    def inner(self, a, b):
+        if self.inner_product is None:
+            raise ValueError("No inner product has been defined.")
+
+        return torch.sum(self.inner_product(a, b))
+
     def norm(self, vector):
         return torch.sqrt(self.inner(vector, vector))
 
