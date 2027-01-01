@@ -352,9 +352,6 @@ class Manifold(TopologicalSpace):
 
         self.dimension = dimension
 
-class TensorField:
-    ...
-
 class Signal:
     """
     Represents sampled data defined over a domain.
@@ -452,6 +449,29 @@ class TangentSpace(VectorSpace):
             raise ValueError("Vector shape does not match tangent space.")
 
         self.points.append(vector)
+        
+class TensorField(Field):
+    """
+    Represents a tensor-valued field over a manifold.
+
+    Assigns a tensor to each point of the manifold.
+    """
+
+    def __init__(self, manifold: Manifold, function):
+        super().__init__(
+            domain=manifold,
+            function=function,
+        )
+
+        self.manifold = manifold
+
+    def __call__(self, point):
+        result = super().__call__(point)
+
+        if not isinstance(result, torch.Tensor):
+            raise TypeError("TensorField must return a torch.Tensor.")
+
+        return result
 
 class Graph(Set):
     """
