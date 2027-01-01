@@ -56,32 +56,145 @@ class Set:
 
         return Set([function(point) for point in self.points])
     
-class Group:
-    '''
-        Group implementation
-        ____________________
-        - Custom invariant
-        - Binary operation does NOT necessarily follow group constraints: identity, association and inverse
-        '''
-    def __init__(self, data: Iterable, binary_op: Callable, invariant: Callable):
-        self.points = data
+class Group(Set):
+    """
+    Represents a finite mathematical group.
+
+    Parameters
+    ----------
+    points : collection
+        Elements belonging to the group.
+
+    binary_op : callable
+        Binary operation combining two group elements.
+
+    identity : object
+        Identity element of the group.
+
+    inverse : callable
+        Function returning the inverse of a group element.
+    """
+
+    def __init__(self, points, binary_op, identity, inverse):
+        super().__init__(points)
+
         self.binary_op = binary_op
-        self.invariant_func = lambda x: invariant(x)
+        self.identity = identity
+        self.inverse_op = inverse
 
-    def op(self, a, b):
-        return self.binary_op(a, b)
+    @staticmethod
+    def _equal(a, b):
+        """Compare two group elements."""
+        if isinstance(a, torch.Tensor) and isinstance(b, torch.Tensor):
+            return torch.equal(a, b)
 
-    def invariant(self):
-        return self.invariant_func(self.points)    
+        result = a == b
 
-    def apply_invariant(self):
-        self.points = self.invariant()
+        if isinstance(result, torch.Tensor):
+            return result.all().item()
 
-    def get(self, i):
-        return self.points[i]
-    
-    def __len__(self) -> int:
-        return len(self.points)
+        return bool(result)
+
+    def contains(self, element):
+        """Check whether an element belongs to the group."""
+        return any(
+            self._equal(element, point)
+            for point in self.points
+        )
+
+    def combine(self, a, b):
+        """Apply the group's binary operation."""
+        if not self.contains(a) or not self.contains(b):
+            raise ValueError("Both elements must belong to the group.")
+
+        result = self.binary_op(a, b)
+
+        if not self.contains(result):
+            raise ValueError("Binary operation violates closure.")
+
+        return result
+
+    def inverse(self, element):
+        """Return the inverse of a group element."""
+        if not self.contains(element):
+            raise ValueError("Element must belong to the group.")
+
+        result = self.inverse_op(element)
+
+        if not self.contains(result):
+            raise ValueError("Inverse must belong to the group.")
+
+        return result
+
+    def is_valid(self):
+        """
+        Check whether the represented finite set and operations
+        satisfy the group axioms.
+        """
+        points = list(self.points)
+
+        # A group must be nonempty.
+        if len(points) == 0:
+            return False
+
+        # A mathematical set cannot contain duplicate elements.
+        for i in range(len(points)):
+            for j in range(i + 1, len(points)):
+                if self._equal(points[i], points[j]):
+                    return False
+
+        # Identity must belong to the group.
+        if not self.contains(self.identity):
+            return False
+
+        # Check closure and associativity.
+        for a in points:
+            for b in points:
+                try:
+                    ab = self.binary_op(a, b)
+
+                    if not self.contains(ab):
+                        return False
+
+                    for c in points:
+                        left = self.binary_op(ab, c)
+                        bc = self.binary_op(b, c)
+                        right = self.binary_op(a, bc)
+
+                        if not self._equal(left, right):
+                            return False
+
+                except (TypeError, ValueError, RuntimeError, IndexError):
+                    return False
+
+        # Check identity and inverses.
+        for a in points:
+            try:
+                if not self._equal(
+                    self.binary_op(a, self.identity), a
+                ):
+                    return False
+
+                if not self._equal(
+                    self.binary_op(self.identity, a), a
+                ):
+                    return False
+
+                inv = self.inverse_op(a)
+
+                if not self.contains(inv):
+                    return False
+
+                if not self._equal(self.binary_op(a, inv), self.identity):
+                    return False
+
+                if not self._equal(self.binary_op(inv, a), self.identity):
+                    return False
+
+            except (TypeError, ValueError, RuntimeError, IndexError):
+                return False
+
+        return True
 
 class TopologicalSpace(Set):
     '''
