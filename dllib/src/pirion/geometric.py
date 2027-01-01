@@ -197,20 +197,35 @@ class Group(Set):
         return True
 
 class TopologicalSpace(Set):
-    '''
-        Topological Space implementation
-        ________________________________
-        - Neighbourhood axioms are NOT enforced
-        - Can be used as a domain if 'bound' tuple interpreted as open-set is provided
-    '''
-    def __init__(self, data: Iterable, neighbourhood: Callable, bound: tuple=None):        
-        self.points = data
-        self.bound = bound
-        self.neighbourhood = lambda x: neighbourhood(x, self.points, self.in_domain)
-        self.invariant = None
+    """
+    Represents a space equipped with a neighborhood relation.
 
-    def in_domain(self, point_index) -> bool:
-        return point_index > self.bound[0] and point_index < self.bound[1]
+    Parameters
+    ----------
+    points : collection
+        Points belonging to the space.
+
+    neighborhood : callable
+        Function defining the neighborhood of a point.
+    """
+
+    def __init__(self, points, neighborhood):
+        super().__init__(points)
+        self.neighborhood_fn = neighborhood
+
+    def neighborhood(self, point):
+        """Return the neighborhood of a point."""
+        if not self.contains(point):
+            raise ValueError("Point does not belong to the space.")
+
+        return self.neighborhood_fn(point)
+
+    def contains(self, point):
+        """Check whether a point belongs to the space."""
+        return any(
+            self._equal(point, p)
+            for p in self.points
+        )
 
 class Field:
     ...
