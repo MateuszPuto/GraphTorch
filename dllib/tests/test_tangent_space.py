@@ -168,3 +168,163 @@ def test_inner_without_inner_product(tangent_space):
             torch.tensor([1.0, 0.0]),
             torch.tensor([0.0, 1.0]),
         )
+
+
+# Tensor-backed storage
+
+def test_tangent_space_tensor_storage(manifold):
+    vectors = torch.tensor([
+        [1.0, 0.0],
+        [0.0, 1.0],
+    ])
+
+    space = TangentSpace(
+        manifold=manifold,
+        point=manifold[0],
+        shape=(2,),
+        points=vectors,
+    )
+
+    assert isinstance(space.points, torch.Tensor)
+    assert torch.equal(space.points, vectors)
+
+
+def test_tangent_space_rejects_invalid_tensor_storage(manifold):
+    vectors = torch.randn(3, 4)
+
+    with pytest.raises(ValueError):
+        TangentSpace(
+            manifold=manifold,
+            point=manifold[0],
+            shape=(2,),
+            points=vectors,
+        )
+
+
+def test_tangent_space_add_tensor_vector(manifold):
+    vectors = torch.tensor([[1.0, 0.0]])
+
+    space = TangentSpace(
+        manifold=manifold,
+        point=manifold[0],
+        shape=(2,),
+        points=vectors,
+    )
+
+    new_vector = torch.tensor([0.0, 1.0])
+    space.add(new_vector)
+
+    expected = torch.tensor([
+        [1.0, 0.0],
+        [0.0, 1.0],
+    ])
+
+    assert isinstance(space.points, torch.Tensor)
+    assert torch.equal(space.points, expected)
+
+
+def test_tangent_space_tensor_storage_rejects_wrong_dtype(manifold):
+    vectors = torch.tensor([[1.0, 0.0]], dtype=torch.float32)
+
+    space = TangentSpace(
+        manifold=manifold,
+        point=manifold[0],
+        shape=(2,),
+        points=vectors,
+    )
+
+    with pytest.raises(ValueError):
+        space.add(torch.tensor([0, 1], dtype=torch.int64))
+
+
+def test_tangent_space_tensor_storage_rejects_wrong_device(manifold):
+    if not torch.cuda.is_available():
+        pytest.skip("CUDA is not available.")
+
+    vectors = torch.tensor([[1.0, 0.0]])
+
+    space = TangentSpace(
+        manifold=manifold,
+        point=manifold[0],
+        shape=(2,),
+        points=vectors,
+    )
+
+    with pytest.raises(ValueError):
+        space.add(torch.tensor([0.0, 1.0], device="cuda"))
+
+
+# List-backed storage
+
+def test_tangent_space_list_storage(manifold):
+    vectors = [
+        torch.tensor([1.0, 0.0]),
+        torch.tensor([0.0, 1.0]),
+    ]
+
+    space = TangentSpace(
+        manifold=manifold,
+        point=manifold[0],
+        shape=(2,),
+        points=vectors,
+    )
+
+    assert isinstance(space.points, list)
+    assert len(space.points) == 2
+
+
+def test_tangent_space_add_list_vector(manifold):
+    space = TangentSpace(
+        manifold=manifold,
+        point=manifold[0],
+        shape=(2,),
+        points=[],
+    )
+
+    vector = torch.tensor([1.0, 0.0])
+    space.add(vector)
+
+    assert len(space.points) == 1
+    assert torch.equal(space.points[0], vector)
+
+
+def test_tangent_space_rejects_invalid_initial_list_vector(manifold):
+    vectors = [
+        torch.tensor([1.0, 0.0]),
+        torch.tensor([1.0, 2.0, 3.0]),
+    ]
+
+    with pytest.raises(ValueError):
+        TangentSpace(
+            manifold=manifold,
+            point=manifold[0],
+            shape=(2,),
+            points=vectors,
+        )
+
+
+def test_tangent_space_rejects_non_tensor_initial_vector(manifold):
+    with pytest.raises(TypeError):
+        TangentSpace(
+            manifold=manifold,
+            point=manifold[0],
+            shape=(2,),
+            points=[[1.0, 0.0]],
+        )
+
+
+def test_tangent_space_converts_tuple_storage_to_list(manifold):
+    vectors = (
+        torch.tensor([1.0, 0.0]),
+        torch.tensor([0.0, 1.0]),
+    )
+
+    space = TangentSpace(
+        manifold=manifold,
+        point=manifold[0],
+        shape=(2,),
+        points=vectors,
+    )
+
+    assert isinstance(space.points, list)
+    assert len(space.points) == 2

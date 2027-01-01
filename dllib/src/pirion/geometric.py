@@ -431,6 +431,11 @@ class TangentSpace(VectorSpace):
 
         if points is None:
             points = []
+        elif not isinstance(points, torch.Tensor):
+            try:
+                points = list(points)
+            except TypeError:
+                raise TypeError("Points must be a tensor or an iterable.")
 
         super().__init__(
             points=points,
@@ -441,15 +446,42 @@ class TangentSpace(VectorSpace):
         self.manifold = manifold
         self.point = point
 
-    def add(self, vector):
+        # Validate initial vectors.
+        if isinstance(self.points, torch.Tensor):
+            if (
+                self.points.ndim != len(self.shape) + 1
+                or tuple(self.points.shape[1:]) != tuple(self.shape)
+            ):
+                raise ValueError(
+                    "Initial vectors do not match the tangent space shape."
+                )
+        else:
+            for vector in self.points:
+                self._validate_vector(vector)
+
+    def _validate_vector(self, vector):
         if not isinstance(vector, torch.Tensor):
             raise TypeError("Tangent vectors must be tensors.")
 
         if tuple(vector.shape) != tuple(self.shape):
             raise ValueError("Vector shape does not match tangent space.")
 
-        self.points.append(vector)
-        
+    def add(self, vector):
+        self._validate_vector(vector)
+
+        if isinstance(self.points, torch.Tensor):
+            if vector.device != self.points.device:
+                raise ValueError("Vector and tangent space must share a device.")
+
+            if vector.dtype != self.points.dtype:
+                raise ValueError("Vector and tangent space must share a dtype.")
+
+            self.points = torch.cat(
+                (self.points, vector.unsqueeze(0)),
+                dim=0,
+            )
+        else:
+            self.points.append(vector)
 class TensorField(Field):
     """
     Represents a tensor-valued field over a manifold.

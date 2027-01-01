@@ -1,28 +1,38 @@
 import torch
 from src.pirion.geometric import Set
 
-class DeepSet:
+
+class DeepSet(torch.nn.Module):
     def __init__(self, embedding_size):
-        self.layer = torch.nn.Linear(in_features=embedding_size, out_features=embedding_size)
+        super().__init__()
 
-    def fill_data(self, data):
-        self.set = Set(data)
+        self.layer = torch.nn.Linear(
+            in_features=embedding_size,
+            out_features=embedding_size,
+        )
 
-    def forward(self):
-        d = [self.layer(self.set.get(i)) for i in range(self.set.size)]
-        return torch.stack(d)
+    def forward(self, data):
+        data = Set(data)
 
-    def backward(self):
-        ...
+        embeddings = [
+            self.layer(data.get(i))
+            for i in range(len(data))
+        ]
 
-class FeedForward:
+        return torch.stack(embeddings)
+
+
+class FeedForward(torch.nn.Module):
     pass
 
-class GraphNet:
+
+class GraphNet(torch.nn.Module):
     pass
 
-class ConvolutionalNet:
+
+class ConvolutionalNet(torch.nn.Module):
     pass
 
-class Transformer:
+
+class Transformer(torch.nn.Module):
     pass
