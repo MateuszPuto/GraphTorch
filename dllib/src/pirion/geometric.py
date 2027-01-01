@@ -135,11 +135,192 @@ class VectorSpace(Set):
     def norm(self, vector):
         return torch.sqrt(self.inner(vector, vector))
 
+import torch
+
+
 class Graph(Set):
-    '''Adds the matrix of node connectivity to the set information'''
-    def __init__(self, vertices, edges, directed=False):
+    """
+    Represents a graph with feature-based vertices and dense adjacency.
+
+    Parameters
+    ----------
+    vertices : torch.Tensor
+        Vertex feature matrix of shape (num_vertices, num_features).
+
+    adjacency : torch.Tensor
+        Dense adjacency matrix of shape (num_vertices, num_vertices).
+        Nonzero entries represent edges. Supports weighted edges and
+        self-loops.
+
+    directed : bool
+        Whether the graph is directed. This is descriptive metadata;
+        adjacency symmetry is not enforced.
+    """
+
+    def __init__(self, vertices, adjacency, directed=False):
         super().__init__(vertices)
-        self.edges = torch.sparse_coo_tensor(edges.T, [1 for _ in range(len(edges))], (len(vertices), len(vertices))).to_dense()
-        if not directed:
-            connections = torch.triu(self.edges)
-            self.edges = connections + connections.T.fill_diagonal_(0)
+
+        if not isinstance(vertices, torch.Tensor):
+            raise TypeError("Vertices must be a PyTorch tensor.")
+
+        if vertices.ndim != 2:
+            raise ValueError(
+                "Vertices must have shape (num_vertices, num_features)."
+            )
+
+        if not isinstance(adjacency, torch.Tensor):
+            raise TypeError("Adjacency must be a PyTorch tensor.")
+
+        if adjacency.layout != torch.strided:
+            raise ValueError("Adjacency must be a dense tensor.")
+
+        num_vertices = vertices.shape[0]
+
+        if adjacency.shape != (num_vertices, num_vertices):
+            raise ValueError(
+                "Adjacency must have shape "
+                "(num_vertices, num_vertices)."
+            )
+
+        if adjacency.device != vertices.device:
+            raise ValueError(
+                "Vertices and adjacency must be on the same device."
+            )
+
+        self.vertices = vertices
+        self.adjacency = adjacency
+        self.directed = directed
+
+    def num_vertices(self):
+        """Return the number of vertices."""
+        return self.vertices.shape[0]
+
+    def num_edges(self):
+        """
+        Return the number of edges.
+
+        Directed graphs count each nonzero adjacency entry.
+        Undirected graphs count each connected vertex pair once,
+        including self-loops.
+        """
+        edges = self.adjacency != 0
+
+        if self.directed:
+            return torch.count_nonzero(edges).item()
+
+        edges = edges | edges.T
+        edges = torch.triu(edges)
+
+        return torch.count_nonzero(edges).item()
+
+    def neighbors(self, vertex, direction="out"):
+        """
+        Return the indices of neighboring vertices.
+
+        direction:
+            "out": vertices connected from the given vertex.
+            "in": vertices connected to the given vertex.
+        """
+        if not 0 <= vertex < self.num_vertices():
+            raise IndexError("Vertex index out of range.")
+
+        if direction == "out":
+            return torch.nonzero(
+                self.adjacency[vertex] != 0,
+                as_tuple=True
+            )[0]
+
+        if direction == "in":
+            return torch.nonzero(
+                self.adjacency[:, vertex] != 0,
+                as_tuple=True
+            )[0]
+
+        raise ValueError("Direction must be 'in' or 'out'.")
+
+    def degree(self, vertex, direction="out", weighted=False):
+        """
+        Return the degree of a vertex.
+
+        If weighted=False, count incident edges.
+        If weighted=True, sum their adjacency weights.
+        """
+        if not 0 <= vertex < self.num_vertices():
+            raise IndexError("Vertex index out of range.")
+
+        if direction == "out":
+            values = self.adjacency[vertex]
+        elif direction == "in":
+            values = self.adjacency[:, vertex]
+        else:
+            raise ValueError("Direction must be 'in' or 'out'.")
+
+        if weighted:
+            return values.sum()
+
+        return torch.count_nonzero(values).item()
+
+    def degrees(self, direction="out", weighted=False):
+        """Return the degrees of all vertices."""
+        if direction == "out":
+            values = self.adjacency
+        elif direction == "in":
+            values = self.adjacency.T
+        else:
+            raise ValueError("Direction must be 'in' or 'out'.")
+
+        if weighted:
+            return values.sum(dim=1)
+
+        return torch.count_nonzero(values, dim=1)
+
+    def has_edge(self, source, target):
+        """Check whether an edge exists between two vertices."""
+        if not 0 <= source < self.num_vertices():
+            raise IndexError("Source vertex index out of range.")
+
+        if not 0 <= target < self.num_vertices():
+            raise IndexError("Target vertex index out of range.")
+
+        return (self.adjacency[source, target] != 0).item()
+
+    def add_edge(self, source, target, weight=1.0):
+        """Add or update an edge with the specified weight."""
+        if not 0 <= source < self.num_vertices():
+            raise IndexError("Source vertex index out of range.")
+
+        if not 0 <= target < self.num_vertices():
+            raise IndexError("Target vertex index out of range.")
+
+        self.adjacency[source, target] = weight
+
+    def remove_edge(self, source, target):
+        """Remove an edge."""
+        if not 0 <= source < self.num_vertices():
+            raise IndexError("Source vertex index out of range.")
+
+        if not 0 <= target < self.num_vertices():
+            raise IndexError("Target vertex index out of range.")
+
+        self.adjacency[source, target] = 0
+
+    def permute(self):
+        """
+        Return a new graph with randomly permuted vertices.
+
+        Both adjacency dimensions are permuted consistently,
+        preserving the graph's connectivity.
+        """
+        indices = torch.randperm(
+            self.num_vertices(),
+            device=self.vertices.device
+        )
+
+        vertices = self.vertices[indices]
+        adjacency = self.adjacency[indices][:, indices]
+
+        return Graph(
+            vertices,
+            adjacency,
+            directed=self.directed
+        )
