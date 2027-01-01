@@ -2,27 +2,59 @@ import torch
 from collections.abc import Callable
 from collections.abc import Iterable
 
+import torch
+
+
 class Set:
-    '''
-        Set implementation
-        __________________
-        - Permutation invariant
-    '''
-    def __init__(self, data: Iterable):
-        self.points = data
+    """
+    An ordered computational representation of an unordered collection.
 
-    def invariant(self):
-        indices = torch.randperm(self.__len__())
-        return [self.points[i] for i in indices]
+    The underlying representation preserves element order for practical
+    computation, but the collection is conceptually unordered.
 
-    def apply_invariant(self):
-        self.points = self.invariant()
+    Duplicate elements are permitted.
+    """
 
-    def get(self, i):
-        return self.points[i]
-    
-    def __len__(self) -> int:
+    def __init__(self, points):
+        self.points = points
+
+    def get(self, index):
+        """Return the element at the given index."""
+        return self.points[index]
+
+    def __len__(self):
+        """Return the number of elements."""
         return len(self.points)
+
+    def __iter__(self):
+        """Iterate over the elements."""
+        return iter(self.points)
+
+    def permute(self):
+        """
+        Return a new Set with randomly permuted elements.
+
+        The original collection remains unchanged.
+        """
+        indices = torch.randperm(len(self)).tolist()
+
+        if isinstance(self.points, torch.Tensor):
+            indices = torch.tensor(indices, device=self.points.device)
+            return Set(self.points[indices])
+
+        return Set([self.points[i] for i in indices])
+
+    def map(self, function):
+        """
+        Apply a function to every element and return a new Set.
+
+        Tensor inputs are passed to the function as a whole,
+        allowing vectorized operations.
+        """
+        if isinstance(self.points, torch.Tensor):
+            return Set(function(self.points))
+
+        return Set([function(point) for point in self.points])
     
 class Group:
     '''
