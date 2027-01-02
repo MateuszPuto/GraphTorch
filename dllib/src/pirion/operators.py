@@ -348,5 +348,103 @@ class Attention(nn.Module):
 
         return output.squeeze(0) if unbatched else output
 
-def convolution(manifold: Manifold):
-    pass
+class Convolution(nn.Module):
+    """
+    Position-dependent convolution over an ordered domain.
+
+    The domain provides ordered neighborhoods through sweep().
+    Each neighborhood position has its own learnable weight matrix.
+    """
+
+    def __init__(self, in_features, out_features, kernel_size):
+        super().__init__()
+
+        if kernel_size < 1:
+            raise ValueError("kernel_size must be positive.")
+
+        self.in_features = in_features
+        self.out_features = out_features
+        self.kernel_size = kernel_size
+
+        self.weight = nn.Parameter(
+            torch.empty(kernel_size, in_features, out_features)
+        )
+        self.bias = nn.Parameter(torch.empty(out_features))
+
+        self.reset_parameters()
+
+    def reset_parameters(self):
+        bound = 1 / (self.kernel_size * self.in_features) ** 0.5
+        nn.init.uniform_(self.weight, -bound, bound)
+        nn.init.uniform_(self.bias, -bound, bound)
+
+    def forward(self, features, domain, stride=1):
+        if stride < 1:
+            raise ValueError("stride must be positive.")
+
+        if features.ndim not in (2, 3):
+            raise ValueError(
+                "Features must have shape [N, F] or [B, N, F]."
+            )
+
+        if features.shape[-1] != self.in_features:
+            raise ValueError("Incorrect input feature dimension.")
+
+        result = domain.sweep(
+            neighborhood_size=self.kernel_size,
+            padding=True,
+        )
+
+        if isinstance(result, tuple):
+            indices, mask = result
+        else:
+            indices = result
+            mask = None
+
+        if indices.ndim != 2 or indices.shape[1] != self.kernel_size:
+            raise ValueError("Invalid neighborhood indices shape.")
+
+        indices = indices[::stride].to(
+            device=features.device,
+            dtype=torch.long,
+        )
+
+        if mask is not None:
+            if mask.shape != result[0].shape:
+                raise ValueError("Neighborhood mask must match indices shape.")
+
+            mask = mask[::stride].to(
+                device=features.device,
+                dtype=features.dtype,
+            )
+
+        if indices.numel() and (
+            indices.min() < 0 or indices.max() >= features.shape[-2]
+        ):
+            raise ValueError("Neighborhood indices are out of bounds.")
+
+        if features.ndim == 2:
+            neighborhoods = features[indices]
+
+            if mask is not None:
+                neighborhoods = neighborhoods * mask.unsqueeze(-1)
+
+            output = torch.einsum(
+                "nki,kio->no",
+                neighborhoods,
+                self.weight,
+            )
+
+        else:
+            neighborhoods = features[:, indices, :]
+
+            if mask is not None:
+                neighborhoods = neighborhoods * mask[None, :, :, None]
+
+            output = torch.einsum(
+                "bnki,kio->bno",
+                neighborhoods,
+                self.weight,
+            )
+
+        return output + self.bias
