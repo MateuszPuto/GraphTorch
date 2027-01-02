@@ -482,6 +482,7 @@ class TangentSpace(VectorSpace):
             )
         else:
             self.points.append(vector)
+            
 class TensorField(Field):
     """
     Represents a tensor-valued field over a manifold.
@@ -691,3 +692,75 @@ class Graph(Set):
             adjacency,
             directed=self.directed
         )
+        
+    def sweep(
+        self,
+        neighborhood_size=None,
+        direction="incoming",
+        padding=True,
+    ):
+        if direction not in ("incoming", "outgoing"):
+            raise ValueError(
+                "Direction must be 'incoming' or 'outgoing'."
+            )
+
+        adjacency = self.adjacency
+
+        if direction == "incoming":
+            connections = adjacency.T
+        else:
+            connections = adjacency
+
+        neighborhoods = [
+            torch.nonzero(connections[i] != 0, as_tuple=True)[0].tolist()
+            for i in range(self.num_vertices())
+        ]
+
+        if neighborhood_size is None:
+            neighborhood_size = max(
+                (len(neighbors) for neighbors in neighborhoods),
+                default=0,
+            )
+
+        if not isinstance(neighborhood_size, int) or neighborhood_size < 0:
+            raise ValueError(
+                "neighborhood_size must be a nonnegative integer."
+            )
+
+        if any(len(neighbors) > neighborhood_size for neighbors in neighborhoods):
+            raise ValueError(
+                "A neighborhood exceeds the requested neighborhood_size."
+            )
+
+        if not padding and any(
+            len(neighbors) != neighborhood_size
+            for neighbors in neighborhoods
+        ):
+            raise ValueError(
+                "All neighborhoods must have the requested size when padding=False."
+            )
+
+        indices = torch.zeros(
+            (self.num_vertices(), neighborhood_size),
+            dtype=torch.long,
+            device=adjacency.device,
+        )
+
+        mask = torch.zeros(
+            (self.num_vertices(), neighborhood_size),
+            dtype=torch.bool,
+            device=adjacency.device,
+        )
+
+        for i, neighbors in enumerate(neighborhoods):
+            count = len(neighbors)
+
+            if count:
+                indices[i, :count] = torch.tensor(
+                    neighbors,
+                    dtype=torch.long,
+                    device=adjacency.device,
+                )
+                mask[i, :count] = True
+
+        return indices, mask
