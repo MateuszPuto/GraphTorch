@@ -1,7 +1,7 @@
 import pytest
 import torch
 
-from src.pirion.geometric import Set, TopologicalSpace, Signal
+from pirion.geometric import Set, TopologicalSpace, Signal
 
 
 @pytest.fixture

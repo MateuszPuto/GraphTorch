@@ -1,5 +1,5 @@
 import torch
-from src.pirion.geometric import Set
+from .geometric import Set
 
 
 class DeepSet(torch.nn.Module):

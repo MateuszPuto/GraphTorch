@@ -1,6 +1,6 @@
 import pytest
 
-from src.pirion.geometric import Group
+from pirion.geometric import Group
 
 
 @pytest.fixture

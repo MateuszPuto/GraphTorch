@@ -1,7 +1,7 @@
 import torch
 import pytest
 
-from src.pirion.geometric import Graph
+from pirion.geometric import Graph
 
 
 @pytest.fixture

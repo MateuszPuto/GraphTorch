@@ -1,7 +1,7 @@
 import pytest
 import torch
 
-from src.pirion.geometric import TopologicalSpace, Manifold
+from pirion.geometric import TopologicalSpace, Manifold
 
 
 @pytest.fixture

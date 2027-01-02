@@ -1,7 +1,7 @@
 import pytest
 import torch
 
-from src.pirion.models import DeepSet
+from pirion.models import DeepSet
 
 
 @pytest.fixture

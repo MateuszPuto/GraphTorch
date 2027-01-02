@@ -1,7 +1,7 @@
 import pytest
 import torch
 
-from src.pirion.geometric import Set, Field
+from pirion.geometric import Set, Field
 
 
 @pytest.fixture
