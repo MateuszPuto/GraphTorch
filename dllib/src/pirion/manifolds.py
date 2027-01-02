@@ -42,35 +42,6 @@ class Line(Manifold):
             if i != index
         ]
 
-class Line(Manifold):
-    def __init__(self, points):
-        super().__init__(
-            points=points,
-            neighborhood=self._neighborhood,
-            dimension=1,
-        )
-
-    def _neighborhood(self, point):
-        index = next(
-            (
-                i for i, p in enumerate(self.points)
-                if self._equal(p, point)
-            ),
-            None,
-        )
-
-        if index is None:
-            raise ValueError("Point does not belong to the line.")
-
-        start = max(0, index - 1)
-        end = min(len(self.points), index + 2)
-
-        return [
-            self.points[i]
-            for i in range(start, end)
-            if i != index
-        ]
-
     def sweep(self, neighborhood_size, padding=True):
         if (
             not isinstance(neighborhood_size, int)
