@@ -187,8 +187,166 @@ class MessagePassing(nn.Module):
 
         return output.squeeze(0) if unbatched else output
         
-def attention(manifold: Manifold):
-    pass
+class Attention(nn.Module):
+    """
+    Multi-head scaled dot-product attention.
+
+    Features:
+        [N, F]    - single structure
+        [B, N, F] - batch of structures
+
+    Adjacency:
+        [N, N]    - shared connectivity
+        [B, N, N] - individual connectivity
+
+    Adjacency convention:
+        adjacency[i, j] != 0 means an edge from i to j.
+
+    Adjacency values determine connectivity only.
+    Their magnitudes do not influence attention scores.
+
+    Nodes with no incoming connections receive zero output.
+    """
+
+    def __init__(self, embedding_size, num_heads=1):
+        super().__init__()
+
+        if not isinstance(embedding_size, int) or embedding_size < 1:
+            raise ValueError("embedding_size must be a positive integer.")
+
+        if not isinstance(num_heads, int) or num_heads < 1:
+            raise ValueError("num_heads must be a positive integer.")
+
+        if embedding_size % num_heads != 0:
+            raise ValueError(
+                "embedding_size must be divisible by num_heads."
+            )
+
+        self.embedding_size = embedding_size
+        self.num_heads = num_heads
+        self.head_dim = embedding_size // num_heads
+
+        self.query = nn.Linear(embedding_size, embedding_size)
+        self.key = nn.Linear(embedding_size, embedding_size)
+        self.value = nn.Linear(embedding_size, embedding_size)
+
+        self.output = nn.Linear(embedding_size, embedding_size)
+
+    def forward(self, features, adjacency=None):
+        if not isinstance(features, torch.Tensor):
+            raise TypeError("Features must be a torch.Tensor.")
+
+        if features.ndim not in (2, 3):
+            raise ValueError(
+                "Features must have shape [N, F] or [B, N, F]."
+            )
+
+        if not features.is_floating_point():
+            raise TypeError("Features must have a floating-point dtype.")
+
+        if features.shape[-1] != self.embedding_size:
+            raise ValueError(
+                "Feature dimension must match embedding_size."
+            )
+
+        unbatched = features.ndim == 2
+
+        if unbatched:
+            features = features.unsqueeze(0)
+
+        batch_size, num_nodes, _ = features.shape
+
+        # Project queries, keys and values.
+        def split_heads(tensor):
+            return tensor.reshape(
+                batch_size,
+                num_nodes,
+                self.num_heads,
+                self.head_dim,
+            ).transpose(1, 2)
+
+        queries = split_heads(self.query(features))
+        keys = split_heads(self.key(features))
+        values = split_heads(self.value(features))
+
+        # Scaled dot-product attention.
+        scores = torch.matmul(
+            queries,
+            keys.transpose(-2, -1),
+        ) / (self.head_dim ** 0.5)
+
+        if adjacency is not None:
+            if not isinstance(adjacency, torch.Tensor):
+                raise TypeError("Adjacency must be a torch.Tensor.")
+
+            if adjacency.ndim not in (2, 3):
+                raise ValueError(
+                    "Adjacency must have shape [N, N] or [B, N, N]."
+                )
+
+            if adjacency.shape[-2:] != (num_nodes, num_nodes):
+                raise ValueError(
+                    "Adjacency dimensions must match the number of nodes."
+                )
+
+            if adjacency.ndim == 2:
+                adjacency = adjacency.unsqueeze(0)
+
+            if adjacency.shape[0] not in (1, batch_size):
+                raise ValueError(
+                    "Adjacency batch dimension must be 1 or match features."
+                )
+
+            adjacency = adjacency.to(device=features.device)
+
+            if not torch.isfinite(adjacency).all():
+                raise ValueError("Adjacency must contain finite values.")
+
+            if (adjacency < 0).any():
+                raise ValueError(
+                    "Adjacency weights must be nonnegative."
+                )
+
+            adjacency = adjacency.expand(batch_size, -1, -1)
+
+            # A[i, j] means i -> j.
+            # Attention scores are indexed [target, source],
+            # so transpose adjacency to obtain the correct mask.
+            mask = adjacency.transpose(-2, -1).unsqueeze(1) != 0
+
+            scores = scores.masked_fill(~mask, float("-inf"))
+
+            # Avoid NaNs for nodes without incoming connections.
+            has_neighbors = mask.any(dim=-1, keepdim=True)
+            scores = scores.masked_fill(~has_neighbors, 0)
+
+        # Normalize over source nodes.
+        weights = torch.softmax(scores, dim=-1)
+
+        if adjacency is not None:
+            weights = weights.masked_fill(~mask, 0)
+
+        # Aggregate values.
+        attended = torch.matmul(weights, values)
+
+        # Merge attention heads.
+        attended = attended.transpose(1, 2).reshape(
+            batch_size,
+            num_nodes,
+            self.embedding_size,
+        )
+
+        output = self.output(attended)
+
+        # Ensure nodes without incoming connections receive zero.
+        if adjacency is not None:
+            has_neighbors = mask.any(dim=-1).any(dim=1).squeeze(1)
+            output = output.masked_fill(
+                ~has_neighbors.unsqueeze(-1),
+                0,
+            )
+
+        return output.squeeze(0) if unbatched else output
 
 def convolution(manifold: Manifold):
     pass
