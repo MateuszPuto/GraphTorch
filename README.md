@@ -1,8 +1,9 @@
 # GraphTorch
 Geometric deep learning, Graph neural network library
 
-### Simple example
+### Simple example DeepSet
 
+```python
 import torch
 
 from pirion.models import DeepSet
@@ -25,3 +26,4 @@ loss.backward()
 optimizer.step()
 
 print("Loss:", loss.item())
+```
