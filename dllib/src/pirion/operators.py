@@ -1,3 +1,4 @@
+import math
 import torch
 import torch.nn as nn
 
@@ -348,6 +349,7 @@ class Attention(nn.Module):
 
         return output.squeeze(0) if unbatched else output
 
+
 class Convolution(nn.Module):
     """
     Position-dependent convolution over an ordered domain.
@@ -359,28 +361,57 @@ class Convolution(nn.Module):
     def __init__(self, in_features, out_features, kernel_size):
         super().__init__()
 
-        if kernel_size < 1:
-            raise ValueError("kernel_size must be positive.")
+        if isinstance(kernel_size, int) and not isinstance(kernel_size, bool):
+            kernel_size = (kernel_size,)
+        elif isinstance(kernel_size, (tuple, list)):
+            kernel_size = tuple(kernel_size)
+        else:
+            raise ValueError("Invalid kernel_size.")
+
+        if (
+            not kernel_size
+            or any(
+                not isinstance(k, int)
+                or isinstance(k, bool)
+                or k < 1
+                for k in kernel_size
+            )
+        ):
+            raise ValueError("Kernel dimensions must be positive integers.")
+
+        if in_features < 1 or out_features < 1:
+            raise ValueError("Feature dimensions must be positive.")
 
         self.in_features = in_features
         self.out_features = out_features
-        self.kernel_size = kernel_size
+        self.kernel_size = (
+            kernel_size[0] if len(kernel_size) == 1 else kernel_size
+        )
+        self.kernel_positions = math.prod(kernel_size)
 
         self.weight = nn.Parameter(
-            torch.empty(kernel_size, in_features, out_features)
+            torch.empty(
+                self.kernel_positions,
+                in_features,
+                out_features,
+            )
         )
+
         self.bias = nn.Parameter(torch.empty(out_features))
 
         self.reset_parameters()
 
     def reset_parameters(self):
-        bound = 1 / (self.kernel_size * self.in_features) ** 0.5
+        bound = 1 / (
+            self.kernel_positions * self.in_features
+        ) ** 0.5
+
         nn.init.uniform_(self.weight, -bound, bound)
         nn.init.uniform_(self.bias, -bound, bound)
 
     def forward(self, features, domain, stride=1):
-        if stride < 1:
-            raise ValueError("stride must be positive.")
+        if not isinstance(stride, int) or isinstance(stride, bool) or stride < 1:
+            raise ValueError("stride must be a positive integer.")
 
         if features.ndim not in (2, 3):
             raise ValueError(
@@ -390,10 +421,16 @@ class Convolution(nn.Module):
         if features.shape[-1] != self.in_features:
             raise ValueError("Incorrect input feature dimension.")
 
-        result = domain.sweep(
-            neighborhood_size=self.kernel_size,
-            padding=True,
-        )
+        if isinstance(self.kernel_size, tuple):
+            result = domain.sweep(
+                kernel_size=self.kernel_size,
+                padding=True,
+            )
+        else:
+            result = domain.sweep(
+                neighborhood_size=self.kernel_size,
+                padding=True,
+            )
 
         if isinstance(result, tuple):
             indices, mask = result
@@ -401,22 +438,26 @@ class Convolution(nn.Module):
             indices = result
             mask = None
 
-        if indices.ndim != 2 or indices.shape[1] != self.kernel_size:
+        if (
+            not isinstance(indices, torch.Tensor)
+            or indices.ndim != 2
+            or indices.shape[1] != self.kernel_positions
+        ):
             raise ValueError("Invalid neighborhood indices shape.")
 
-        indices = indices[::stride].to(
-            device=features.device,
-            dtype=torch.long,
-        )
-
         if mask is not None:
-            if mask.shape != result[0].shape:
+            if mask.shape != indices.shape:
                 raise ValueError("Neighborhood mask must match indices shape.")
 
             mask = mask[::stride].to(
                 device=features.device,
                 dtype=features.dtype,
             )
+
+        indices = indices[::stride].to(
+            device=features.device,
+            dtype=torch.long,
+        )
 
         if indices.numel() and (
             indices.min() < 0 or indices.max() >= features.shape[-2]
